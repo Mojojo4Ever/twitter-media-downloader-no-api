@@ -113,3 +113,15 @@ func TestRetweetFetchedWhenMissing(t *testing.T) {
 		t.Fatal("fetch error was swallowed")
 	}
 }
+
+func TestGIFsSavedWithVideos(t *testing.T) {
+	tw := &twitterscraper.Tweet{GIFs: []twitterscraper.GIF{{URL: "https://video.twimg.com/tweet_video/G1.mp4"}}}
+	got := tweetMedia(tw, selection{vidz: true}, "img", "video", "")
+	want := []mediaItem{{URL: "https://video.twimg.com/tweet_video/G1.mp4", Dir: "video", Name: "G1.mp4"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	if got := tweetMedia(tw, selection{imgs: true}, "img", "video", ""); len(got) != 0 {
+		t.Fatalf("GIF kept with images only: %+v", got)
+	}
+}

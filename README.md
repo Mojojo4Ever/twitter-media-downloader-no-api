@@ -16,7 +16,7 @@ Usage:
 -t, --tweet=TWEET_ID         Single tweet to download
 -n, --nbr=NBR                Number of tweets to download
 -i, --img                    Download images only
--v, --video                  Download videos only
+-v, --video                  Download videos only (GIFs included)
 -a, --all                    Download images and videos
 -r, --retweet                Download retweet too
 -z, --url                    Print media url without download it
@@ -135,4 +135,6 @@ fi
 Check [here](https://gist.github.com/mmpx12/f0741d40909ed3f182fd6f9b33b580d7) for a full termux-url-opener example.
 
 
-#### Gifs are not supported at the moment.
+#### Gifs
+
+GIFs are downloaded as `.mp4` files with the videos (`-v` or `-a`).

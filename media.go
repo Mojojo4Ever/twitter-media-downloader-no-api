@@ -56,6 +56,12 @@ func tweetMedia(t *twitterscraper.Tweet, sel selection, imgDir, vidDir, namePref
 				add(videoURL(v.URL), vidDir)
 			}
 		}
+		// GIFs are served as mp4 files, so they go with the videos.
+		for _, g := range t.GIFs {
+			if g.URL != "" {
+				add(videoURL(g.URL), vidDir)
+			}
+		}
 	}
 	if sel.imgs {
 		for _, p := range t.Photos {

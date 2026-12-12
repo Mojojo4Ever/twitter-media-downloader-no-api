@@ -28,7 +28,7 @@ func main() {
 	op.On("-t", "--tweet TWEET_ID", "Single tweet to download", &single)
 	op.On("-n", "--nbr NBR", "Number of tweets to download", &nbr)
 	op.On("-i", "--img", "Download images only", &imgs)
-	op.On("-v", "--video", "Download videos only", &vidz)
+	op.On("-v", "--video", "Download videos only (GIFs included)", &vidz)
 	op.On("-a", "--all", "Download images and videos", &all)
 	op.On("-r", "--retweet", "Download retweet too", &retweet)
 	op.On("-z", "--url", "Print media url without download it", &urlOnly)
