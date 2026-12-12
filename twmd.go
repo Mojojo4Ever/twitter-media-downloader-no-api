@@ -3,184 +3,25 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
-	"strings"
-	"time"
-	"unicode/utf8"
 
 	twitterscraper "github.com/jeffrey12cali/twitter-scraper"
 	"github.com/mmpx12/optionparser"
 )
 
-var (
-	format  string
-	version = "1.15.0"
-	scraper *twitterscraper.Scraper
-	datefmt = "2006-01-02"
-)
-
-func processCookieString(cookieStr string) []*http.Cookie {
-	cookiePairs := strings.Split(cookieStr, "; ")
-	cookies := make([]*http.Cookie, 0)
-	expiresTime := time.Now().AddDate(1, 0, 0)
-
-	for _, pair := range cookiePairs {
-		parts := strings.SplitN(pair, "=", 2)
-		if len(parts) != 2 {
-			continue
-		}
-
-		name := parts[0]
-		value := parts[1]
-		value = strings.Trim(value, "\"")
-
-		cookie := &http.Cookie{
-			Name:     name,
-			Value:    value,
-			Path:     "/",
-			Domain:   ".x.com",
-			Expires:  expiresTime,
-			HttpOnly: true,
-			Secure:   true,
-		}
-
-		cookies = append(cookies, cookie)
-	}
-	return cookies
-}
-
-func askPass() {
-	for {
-		var auth_token, ct0 string
-		fmt.Println(`  ╔═══════════════════════════════════════════════════════════════╗
-  ║                                                               ║
-  ║  User/pass login is no longer supported,                      ║
-  ║  Log in using a browser and find auth_token and ct0 cookies.  ║
-  ║  (via Inspect → Storage → Cookies).                           ║
-  ║                                                               ║
-  ╚═══════════════════════════════════════════════════════════════╝`)
-		fmt.Println()
-		fmt.Printf("auth_token cookie: ")
-		fmt.Scanln(&auth_token)
-		fmt.Printf("ct0 cookie: ")
-		fmt.Scanln(&ct0)
-		scraper.SetAuthToken(twitterscraper.AuthToken{Token: auth_token, CSRFToken: ct0})
-		if !scraper.IsLoggedIn() {
-			fmt.Println("Bad Cookies.")
-			askPass()
-		}
-		cookies := scraper.GetCookies()
-		js, _ := json.Marshal(cookies)
-		f, _ := os.OpenFile("twmd_cookies.json", os.O_WRONLY|os.O_TRUNC|os.O_CREATE, 0666)
-		defer f.Close()
-		f.Write(js)
-		break
-	}
-}
-
-func Login(useCookies bool) {
-	if useCookies {
-		if _, err := os.Stat("twmd_cookies.json"); errors.Is(err, fs.ErrNotExist) {
-			fmt.Print("Enter cookies string: ")
-			var cookieStr string
-			cookieStr, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-			cookieStr = strings.TrimSpace(cookieStr)
-
-			cookies := processCookieString(cookieStr)
-			scraper.SetCookies(cookies)
-
-			// Save cookies to file
-			js, _ := json.MarshalIndent(cookies, "", "  ")
-			f, _ := os.OpenFile("twmd_cookies.json", os.O_WRONLY|os.O_TRUNC|os.O_CREATE, 0666)
-			defer f.Close()
-			f.Write(js)
-		} else {
-			f, _ := os.Open("twmd_cookies.json")
-			var cookies []*http.Cookie
-			json.NewDecoder(f).Decode(&cookies)
-			scraper.SetCookies(cookies)
-			fmt.Println(scraper.IsLoggedIn())
-		}
-	} else {
-		if _, err := os.Stat("twmd_cookies.json"); errors.Is(err, fs.ErrNotExist) {
-			askPass()
-		} else {
-			f, _ := os.Open("twmd_cookies.json")
-			var cookies []*http.Cookie
-			json.NewDecoder(f).Decode(&cookies)
-			scraper.SetCookies(cookies)
-		}
-	}
-
-	if !scraper.IsLoggedIn() {
-		if useCookies {
-			fmt.Println("Invalid cookies. Please try again.")
-			os.Remove("twmd_cookies.json")
-			Login(useCookies)
-		} else {
-			askPass()
-		}
-	} else {
-		fmt.Println("Logged in.")
-	}
-}
-
-func getFormat(tweet *twitterscraper.Tweet) string {
-	var formatNew string
-	pattern := `[/\\:*?"<>|]`
-	regex, err := regexp.Compile(pattern)
-	if err != nil {
-		fmt.Println("Error compiling regular expression:", err)
-		return ""
-	}
-
-	replacer := map[string]string{}
-
-	replacer["{DATE}"] = time.Unix(tweet.Timestamp, 0).Format(datefmt)
-	replacer["{NAME}"] = tweet.Name
-	replacer["{USERNAME}"] = tweet.Username
-	replacer["{TITLE}"] = sanitizeText(tweet.Text, regex, 255)
-	replacer["{ID}"] = tweet.ID
-
-	formatNew = format
-
-	for key, val := range replacer {
-		formatNew = strings.ReplaceAll(formatNew, key, val)
-	}
-
-	return formatNew
-}
-
-func sanitizeText(text string, regex *regexp.Regexp, maxLen int) string {
-	cleaned := ""
-	remaining := maxLen
-	for _, char := range text {
-		charStr := string(char)
-		if regex.MatchString(charStr) {
-			charStr = "_"
-		}
-		if utf8.RuneCountInString(cleaned)+utf8.RuneCountInString(charStr) > remaining {
-			break
-		}
-		cleaned += charStr
-	}
-	return cleaned
-}
+const version = "1.16.0"
 
 func main() {
 	var usr, nbr, single, output, proxy string
 	var imgs, vidz, update, urlOnly, onlyrtw, onlymtw bool
 	var retweet, all, printversion, nologo, login, useCookies bool
-	size := "orig"
+	size := "large"
 	jobsStr := "4"
+	format := ""
+	datefmt := "2006-01-02"
 	op := optionparser.NewOptionParser()
 	op.Banner = "twmd: Apiless twitter media downloader\n\nUsage:"
 	op.On("-u", "--user USERNAME", "User you want to download", &usr)
@@ -214,7 +55,7 @@ func main() {
 
 	if printversion {
 		fmt.Println("version:", version)
-		os.Exit(1)
+		os.Exit(0)
 	}
 
 	op.Logo("twmd", "elite", nologo)
@@ -232,20 +73,15 @@ func main() {
 		op.Help()
 		os.Exit(1)
 	}
-	var re = regexp.MustCompile(`{ID}|{DATE}|{NAME}|{USERNAME}|{TITLE}`)
-	if format != "" && !re.MatchString(format) {
-		fmt.Println("You must specify a format (-f --format)")
+	if format != "" && !formatFields.MatchString(format) {
+		fmt.Println("--file-format must use at least one of {DATE} {USERNAME} {NAME} {TITLE} {ID}")
 		op.Help()
 		os.Exit(1)
 	}
-
-	re = regexp.MustCompile("small|normal|large")
-	if !re.MatchString(size) && size != "orig" {
-		print("Error in size, setting up to normal\n")
-		size = ""
-	}
-	if size == "large" {
-		size = "orig"
+	photoSz, ok := photoSize(size)
+	if !ok {
+		fmt.Println("--size must be small, normal or large")
+		os.Exit(1)
 	}
 
 	jobs, err := strconv.Atoi(jobsStr)
@@ -262,7 +98,7 @@ func main() {
 	dl.update = update
 	dl.urlOnly = urlOnly
 
-	scraper = twitterscraper.New()
+	scraper := twitterscraper.New()
 	scraper.WithReplies(true)
 	if proxy != "" {
 		if err := scraper.SetProxy(proxy); err != nil {
@@ -272,12 +108,17 @@ func main() {
 	}
 
 	if login || useCookies {
-		Login(useCookies)
+		if err := Login(scraper, useCookies, bufio.NewReader(os.Stdin)); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
 	}
 
-	sel := selection{imgs: imgs, vidz: vidz, size: size}
+	sel := selection{imgs: imgs, vidz: vidz, size: photoSz}
 	if format != "" {
-		sel.prefix = getFormat
+		sel.prefix = func(t *twitterscraper.Tweet) string {
+			return formatPrefix(format, datefmt, t)
+		}
 	}
 	failedScrape := false
 

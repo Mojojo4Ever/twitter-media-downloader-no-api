@@ -4,7 +4,7 @@ This twitter downloader doesn't require Credentials or an api key. It's based on
 
 ### Note
 For NSFW or private accounts, you will need to log in (-L). Username and password login isn't supported anymore. You'll have to log in with a browser and copy auth_token and ct0 cookies (right click => inspect => storage => cookies).
-It will create a twmd_cookies.json so you will not have to enter these cookies everytime.
+The login is saved to `%AppData%\twmd\cookies.json` on Windows (`~/.config/twmd/cookies.json` on Linux) so you will not have to enter these cookies every time. A `twmd_cookies.json` left in the current folder by older versions is moved there automatically. Keep this file private: it gives full access to your account.
 
 
 ## usage: 
