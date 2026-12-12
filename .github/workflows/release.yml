@@ -4,9 +4,12 @@ on:
   release:
     types: [created]
 
+permissions:
+  contents: write
+
 jobs:
   release-binaries:
-    name: release binaries linux/windows/android
+    name: release binaries linux/windows/android/darwin
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -21,14 +24,16 @@ jobs:
             goos: windows
           - goarch: 386
             goos: darwin
-            
+
     steps:
-    - uses: actions/checkout@v3
-    - uses: wangyoucao577/go-release-action@v1.48
+    - uses: actions/checkout@v7
+    - uses: wangyoucao577/go-release-action@v1.55
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         goos: ${{ matrix.goos }}
         goarch: ${{ matrix.goarch }}
-        goversion: "1.24"
+        goversion: go.mod
+        binary_name: twmd
         ldflags: "-w -s"
         md5sum: FALSE
+        sha256sum: TRUE
