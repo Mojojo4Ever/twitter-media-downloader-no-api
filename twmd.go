@@ -6,16 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"net"
 	"net/http"
-	URL "net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -24,181 +21,11 @@ import (
 )
 
 var (
-	usr     string
 	format  string
-	proxy   string
-	update  bool
-	onlyrtw bool
-	onlymtw bool
-	vidz    bool
-	imgs    bool
-	urlOnly bool
 	version = "1.15.0"
 	scraper *twitterscraper.Scraper
-	client  *http.Client
-	size    = "orig"
 	datefmt = "2006-01-02"
 )
-
-func download(wg *sync.WaitGroup, tweet interface{}, url string, filetype string, output string, dwn_type string) {
-	defer wg.Done()
-	segments := strings.Split(url, "/")
-	name := segments[len(segments)-1]
-	re := regexp.MustCompile(`name=`)
-	if re.MatchString(name) {
-		segments := strings.Split(name, "?")
-		name = segments[len(segments)-2]
-	}
-	if format != "" {
-		name = getFormat(tweet) + "_" + name
-	}
-	if urlOnly {
-		fmt.Println(url)
-		time.Sleep(2 * time.Millisecond)
-		return
-	}
-	req, err := http.NewRequest("GET", url, nil)
-	req.Header.Add("User-Agent", "Mozilla/5.0 (X11; Linux x86_64)")
-	resp, err := client.Do(req)
-
-	if resp != nil {
-		defer resp.Body.Close()
-	}
-	if err != nil {
-		fmt.Println("error")
-		return
-	}
-
-	if resp.StatusCode != 200 {
-		fmt.Println("error")
-		return
-	}
-
-	var f *os.File
-	if dwn_type == "user" {
-		if update {
-			if _, err := os.Stat(output + "/" + filetype + "/" + name); !errors.Is(err, os.ErrNotExist) {
-				fmt.Println(name + ": already exists")
-				return
-			}
-		}
-		if filetype == "rtimg" {
-			f, _ = os.Create(output + "/img/RE-" + name)
-		} else if filetype == "rtvideo" {
-			f, _ = os.Create(output + "/video/RE-" + name)
-		} else {
-			f, _ = os.Create(output + "/" + filetype + "/" + name)
-		}
-	} else {
-		if update {
-			if _, err := os.Stat(output + "/" + name); !errors.Is(err, os.ErrNotExist) {
-				fmt.Println("File exist")
-				return
-			}
-		}
-		f, _ = os.Create(output + "/" + name)
-	}
-	defer f.Close()
-	io.Copy(f, resp.Body)
-	fmt.Println("Downloaded " + name)
-}
-
-func videoUser(wait *sync.WaitGroup, tweet *twitterscraper.TweetResult, output string, rt bool) {
-	defer wait.Done()
-	wg := sync.WaitGroup{}
-	if len(tweet.Videos) > 0 {
-		for _, i := range tweet.Videos {
-			url := strings.Split(i.URL, "?")[0]
-			if tweet.IsRetweet {
-				if rt || onlyrtw {
-					wg.Add(1)
-					go download(&wg, tweet, url, "video", output, "user")
-					continue
-				} else {
-					continue
-				}
-			} else if onlyrtw {
-				continue
-			}
-			wg.Add(1)
-			go download(&wg, tweet, url, "video", output, "user")
-		}
-		wg.Wait()
-	}
-}
-
-func photoUser(wait *sync.WaitGroup, tweet *twitterscraper.TweetResult, output string, rt bool) {
-	defer wait.Done()
-	wg := sync.WaitGroup{}
-	if len(tweet.Photos) > 0 || tweet.IsRetweet {
-		if tweet.IsRetweet && (rt || onlyrtw) {
-			singleTweet(output, tweet.ID)
-		}
-		for _, i := range tweet.Photos {
-			if onlyrtw || tweet.IsRetweet {
-				continue
-			}
-			var url string
-			if !strings.Contains(i.URL, "video_thumb/") {
-				if size == "orig" || size == "small" {
-					url = i.URL + "?name=" + size
-				} else {
-					url = i.URL
-				}
-				wg.Add(1)
-				go download(&wg, tweet, url, "img", output, "user")
-			}
-		}
-		wg.Wait()
-	}
-}
-
-func videoSingle(tweet *twitterscraper.Tweet, output string) {
-	if tweet == nil {
-		return
-	}
-	if len(tweet.Videos) > 0 {
-		wg := sync.WaitGroup{}
-		for _, i := range tweet.Videos {
-			url := strings.Split(i.URL, "?")[0]
-			if usr != "" {
-				wg.Add(1)
-				go download(&wg, tweet, url, "rtvideo", output, "user")
-			} else {
-				wg.Add(1)
-				go download(&wg, tweet, url, "tweet", output, "tweet")
-			}
-		}
-		wg.Wait()
-	}
-}
-
-func photoSingle(tweet *twitterscraper.Tweet, output string) {
-	if tweet == nil {
-		return
-	}
-	if len(tweet.Photos) > 0 {
-		wg := sync.WaitGroup{}
-		for _, i := range tweet.Photos {
-			var url string
-			if !strings.Contains(i.URL, "video_thumb/") {
-				if size == "orig" || size == "small" {
-					url = i.URL + "?name=" + size
-				} else {
-					url = i.URL
-				}
-				if usr != "" {
-					wg.Add(1)
-					go download(&wg, tweet, url, "rtimg", output, "user")
-				} else {
-					wg.Add(1)
-					go download(&wg, tweet, url, "tweet", output, "tweet")
-				}
-			}
-		}
-		wg.Wait()
-	}
-}
 
 func processCookieString(cookieStr string) []*http.Cookie {
 	cookiePairs := strings.Split(cookieStr, "; ")
@@ -306,44 +133,8 @@ func Login(useCookies bool) {
 	}
 }
 
-func singleTweet(output string, id string) {
-	tweet, err := scraper.GetTweet(id)
-	if err != nil {
-		fmt.Println(err)
-		os.Exit(1)
-	}
-	if tweet == nil {
-		fmt.Println("Error retrieve tweet")
-		return
-	}
-	if usr != "" {
-		if vidz {
-			videoSingle(tweet, output)
-		}
-		if imgs {
-			photoSingle(tweet, output)
-		}
-	} else {
-		videoSingle(tweet, output)
-		photoSingle(tweet, output)
-	}
-}
-
-func getFormat(tweet interface{}) string {
+func getFormat(tweet *twitterscraper.Tweet) string {
 	var formatNew string
-	var tweetResult *twitterscraper.TweetResult
-	var tweetObj *twitterscraper.Tweet
-
-	switch t := tweet.(type) {
-	case *twitterscraper.TweetResult:
-		tweetResult = t
-	case *twitterscraper.Tweet:
-		tweetObj = t
-	default:
-		fmt.Println("Invalid tweet type")
-		return ""
-	}
-
 	pattern := `[/\\:*?"<>|]`
 	regex, err := regexp.Compile(pattern)
 	if err != nil {
@@ -353,19 +144,11 @@ func getFormat(tweet interface{}) string {
 
 	replacer := map[string]string{}
 
-	if tweetResult != nil {
-		replacer["{DATE}"] = time.Unix(tweetResult.Timestamp, 0).Format(datefmt)
-		replacer["{NAME}"] = tweetResult.Name
-		replacer["{USERNAME}"] = tweetResult.Username
-		replacer["{TITLE}"] = sanitizeText(tweetResult.Text, regex, 255)
-		replacer["{ID}"] = tweetResult.ID
-	} else if tweetObj != nil {
-		replacer["{DATE}"] = time.Unix(tweetObj.Timestamp, 0).Format(datefmt)
-		replacer["{NAME}"] = tweetObj.Name
-		replacer["{USERNAME}"] = tweetObj.Username
-		replacer["{TITLE}"] = sanitizeText(tweetObj.Text, regex, 255)
-		replacer["{ID}"] = tweetObj.ID
-	}
+	replacer["{DATE}"] = time.Unix(tweet.Timestamp, 0).Format(datefmt)
+	replacer["{NAME}"] = tweet.Name
+	replacer["{USERNAME}"] = tweet.Username
+	replacer["{TITLE}"] = sanitizeText(tweet.Text, regex, 255)
+	replacer["{ID}"] = tweet.ID
 
 	formatNew = format
 
@@ -393,8 +176,11 @@ func sanitizeText(text string, regex *regexp.Regexp, maxLen int) string {
 }
 
 func main() {
-	var nbr, single, output string
+	var usr, nbr, single, output, proxy string
+	var imgs, vidz, update, urlOnly, onlyrtw, onlymtw bool
 	var retweet, all, printversion, nologo, login, useCookies bool
+	size := "orig"
+	jobsStr := "4"
 	op := optionparser.NewOptionParser()
 	op.Banner = "twmd: Apiless twitter media downloader\n\nUsage:"
 	op.On("-u", "--user USERNAME", "User you want to download", &usr)
@@ -414,6 +200,7 @@ func main() {
 	op.On("-d", "--date-format FORMAT", "Apply custom date format. (https://go.dev/src/time/format.go)", &datefmt)
 	op.On("-L", "--login", "Login (needed for NSFW tweets)", &login)
 	op.On("-C", "--cookies", "Use cookies for authentication", &useCookies)
+	op.On("-j", "--jobs N", "Number of parallel downloads (default 4)", &jobsStr)
 	op.On("-p", "--proxy PROXY", "Use proxy (proto://ip:port)", &proxy)
 	op.On("-V", "--version", "Print version and exit", &printversion)
 	op.On("-B", "--no-banner", "Don't print banner", &nologo)
@@ -461,80 +248,97 @@ func main() {
 		size = "orig"
 	}
 
-	client = &http.Client{
-		Transport: &http.Transport{
-			DialContext: (&net.Dialer{
-				Timeout: time.Duration(5) * time.Second,
-			}).DialContext,
-			TLSHandshakeTimeout:   time.Duration(5) * time.Second,
-			ResponseHeaderTimeout: 5 * time.Second,
-			DisableKeepAlives:     true,
-		},
+	jobs, err := strconv.Atoi(jobsStr)
+	if err != nil || jobs < 1 {
+		fmt.Println("--jobs must be a number of 1 or more")
+		os.Exit(1)
 	}
-	if proxy != "" {
-		proxyURL, _ := URL.Parse(proxy)
-		client = &http.Client{
-			Transport: &http.Transport{
-				Proxy: http.ProxyURL(proxyURL),
-			},
-		}
+	client, err := newHTTPClient(proxy)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
 	}
+	dl := newDownloader(client, jobs)
+	dl.update = update
+	dl.urlOnly = urlOnly
 
 	scraper = twitterscraper.New()
 	scraper.WithReplies(true)
-	scraper.SetProxy(proxy)
+	if proxy != "" {
+		if err := scraper.SetProxy(proxy); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+	}
 
-	// Modified login handling
 	if login || useCookies {
 		Login(useCookies)
 	}
 
+	sel := selection{imgs: imgs, vidz: vidz, size: size}
+	if format != "" {
+		sel.prefix = getFormat
+	}
+	failedScrape := false
+
 	if single != "" {
 		if output == "" {
-			output = "./"
-		} else {
-			os.MkdirAll(output, os.ModePerm)
+			output = "."
 		}
-		singleTweet(output, single)
-		os.Exit(0)
-	}
-	if nbr == "" {
-		nbr = "3000"
-	}
-	if output != "" {
-		output = output + "/" + usr
-	} else {
-		output = usr
-	}
-	if vidz {
-		os.MkdirAll(output+"/video", os.ModePerm)
-	}
-	if imgs {
-		os.MkdirAll(output+"/img", os.ModePerm)
-	}
-	nbrs, _ := strconv.Atoi(nbr)
-	wg := sync.WaitGroup{}
-
-	var tweets <-chan *twitterscraper.TweetResult
-	if onlymtw {
-		tweets = scraper.GetMediaTweets(context.Background(), usr, nbrs)
-	} else {
-		tweets = scraper.GetTweets(context.Background(), usr, nbrs)
-	}
-
-	for tweet := range tweets {
-		if tweet.Error != nil {
-			fmt.Println(tweet.Error)
+		if !imgs && !vidz {
+			sel.imgs, sel.vidz = true, true
+		}
+		tweet, err := scraper.GetTweet(single)
+		if err != nil {
+			fmt.Println(err)
 			os.Exit(1)
 		}
-		if vidz {
-			wg.Add(1)
-			go videoUser(&wg, tweet, output, retweet)
+		if tweet == nil {
+			fmt.Println("Error retrieve tweet")
+			os.Exit(1)
 		}
-		if imgs {
-			wg.Add(1)
-			go photoUser(&wg, tweet, output, retweet)
+		for _, m := range tweetMedia(tweet, sel, "", "", "") {
+			dl.add(m.URL, filepath.Join(output, m.Dir, m.Name))
+		}
+	} else {
+		if nbr == "" {
+			nbr = "3000"
+		}
+		nbrs, err := strconv.Atoi(nbr)
+		if err != nil || nbrs < 1 {
+			fmt.Println("--nbr must be a number of 1 or more")
+			os.Exit(1)
+		}
+		output = filepath.Join(output, usr)
+
+		var tweets <-chan *twitterscraper.TweetResult
+		if onlymtw {
+			tweets = scraper.GetMediaTweets(context.Background(), usr, nbrs)
+		} else {
+			tweets = scraper.GetTweets(context.Background(), usr, nbrs)
+		}
+		for tweet := range tweets {
+			if tweet.Error != nil {
+				fmt.Println(tweet.Error)
+				failedScrape = true
+				break
+			}
+			items, err := userTweetMedia(&tweet.Tweet, sel, retweet, onlyrtw, scraper.GetTweet)
+			if err != nil {
+				fmt.Printf("Retweet %s: %v\n", tweet.ID, err)
+				continue
+			}
+			for _, m := range items {
+				dl.add(m.URL, filepath.Join(output, m.Dir, m.Name))
+			}
 		}
 	}
-	wg.Wait()
+
+	done, skipped, failed := dl.wait()
+	if !urlOnly {
+		fmt.Printf("Done: %d downloaded, %d skipped, %d failed.\n", done, skipped, failed)
+	}
+	if failed > 0 || failedScrape {
+		os.Exit(1)
+	}
 }

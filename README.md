@@ -32,6 +32,7 @@ Usage:
                              (https://go.dev/src/time/format.go)
 -L, --login                  Login (needed for NSFW tweets)
 -C, --cookies                Use cookies for authentication
+-j, --jobs=N                 Number of parallel downloads (default 4)
 -p, --proxy=PROXY            Use proxy (proto://ip:port)
 -V, --version                Print version and exit
 -B, --no-banner              Don't print banner
