@@ -76,6 +76,8 @@ twmd  --proxy socks5://127.0.0.1:9050 -t 156170319961391104
 
 ### Installation:
 
+Prebuilt binaries for Windows, Linux, macOS and Android are on the [releases page](https://github.com/Mojojo4Ever/twitter-media-downloader-no-api/releases/latest).
+
 
 #### Cli:
 
