@@ -1,14 +1,11 @@
 # twmd: CLI twitter media downloader (without api key)
 
-This twitter downloader doesn't require Credentials or an api key. It's based on [twitter-scrapper](https://github.com/imperatrona/twitter-scraper).
+This twitter downloader doesn't require Credentials or an api key. It's based on [twitter-scraper](https://github.com/jeffrey12cali/twitter-scraper).
 
 ### Note
-For NSFW or private accounts, you will need to logged in (-L). Username ans password login isn't supported anymore. You'll have to logged in in a browser and copy auth_token and ct0 cookies (right click => inspect => storage => cookies).
+For NSFW or private accounts, you will need to log in (-L). Username and password login isn't supported anymore. You'll have to log in with a browser and copy auth_token and ct0 cookies (right click => inspect => storage => cookies).
 It will create a twmd_cookies.json so you will not have to enter these cookies everytime.
 
-
-![gui](.github/screenshots/gui.png)
-**Note:** Gui is not longer maintained.
 
 ## usage: 
 
@@ -79,14 +76,11 @@ twmd  --proxy socks5://127.0.0.1:9050 -t 156170319961391104
 ### Installation:
 
 
-**Note:** If you don't want to build it you can download prebuilt binaries [here](https://github.com/mmpx12/twitter-media-downloader/releases/latest).
-
-
 #### Cli:
 
 ```sh
-git clone https://github.com/mmpx12/twitter-media-downloader.git
-cd twitter-media-downloader
+git clone https://github.com/Mojojo4Ever/twitter-media-downloader-no-api.git
+cd twitter-media-downloader-no-api
 make
 sudo make install
 # OR
@@ -95,25 +89,23 @@ sudo make all
 sudo make clean
 ```
 
-#### Gui (outdated):
+#### Windows:
 
-```sh
-git clone https://github.com/mmpx12/twitter-media-downloader.git
-cd twitter-media-downloader
-# linux
-make linux-gui
-# windows
-make windows-gui
+Needs [Go](https://go.dev/dl/) 1.24 or newer.
+
+```powershell
+git clone https://github.com/Mojojo4Ever/twitter-media-downloader-no-api.git
+cd twitter-media-downloader-no-api
+go build -o twmd.exe .
 ```
-
 
 #### Termux (no root):
 
 installation: 
 
 ```sh
-git clone https://github.com/mmpx12/twitter-media-downloader.git
-cd twitter-media-downloader
+git clone https://github.com/Mojojo4Ever/twitter-media-downloader-no-api.git
+cd twitter-media-downloader-no-api
 make
 make termux-install
 # OR
@@ -125,7 +117,7 @@ make termux-clean
 You may also want to add stuff in ~/bin/termux-url-opener to automatically download profile or post when share with termux.
 
 ```sh
-cd ~/storage/downlaods
+cd ~/storage/downloads
 if grep twitter <<< "$1" >/dev/null; then
   if [[ $(tr -cd '/' <<< "$1" | wc -c) -eq 3 ]]; then
     userid=$(cut -d '/' -f 4 <<< "$1" |  cut -d '?' -f 1)
